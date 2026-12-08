@@ -19,6 +19,7 @@ export default function QuoteModal({ onClose, calcData, profile }) {
     sides = 1,
     process = 'Огтлоо',
     productName = 'Хэвлэл',
+    digital = false,
     priceAt,
   } = calcData || {}
 
@@ -312,7 +313,7 @@ ${pageStyles}
                 <td style={s.tdL}>
                   <div style={s.tdMain}>{productName}</div>
                   <div style={s.tdSub}>
-                    {prodW}×{prodH}мм ({printSheet}) · {sides===1?'Нэг тал':'Хоёр тал'} · Офсет<br/>
+                    {prodW}×{prodH}мм ({printSheet}) · {sides===1?'Нэг тал':'Хоёр тал'} · {digital ? 'Дижитал' : 'Офсет'}<br/>
                     Боловсруулалт: {process}
                   </div>
                 </td>

@@ -16,11 +16,14 @@ Pro эрхийг **зөвхөн сервер** өгнө. Хэрэглэгч бр
 
 ### 1. Supabase — SQL
 
-Supabase → **SQL Editor** дээр доорх хоёр файлыг дарааллаар нь бүхэлд нь хуулж → **Run**:
+Supabase → **SQL Editor** дээр доорх файлуудыг дарааллаар нь бүхэлд нь хуулж → **Run**:
 
 1. `supabase/migrations/20261110_base.sql` — профайл, тооцоо, санал хүсэлт, лого хадгалах сан (шинэ төсөл дээр л хэрэгтэй)
 2. `supabase/migrations/20261111_billing.sql` — Pro эрх, төлбөр, үнийн санал
 3. `supabase/migrations/20261114_price_settings.sql` — компанийн үнийн тохиргоо
+4. `supabase/migrations/20261208_calculation_inputs.sql` — хадгалсан тооцоог дахин нээх, бааз сэрээгч
+
+2026-12-08: `printcalc-pro` төсөл дээр 4 файл бүгд ажилласан.
 
 2026-11-14-нд `printcalc-pro` төсөл (`bgxoyvommdzeljcdgqyj`) дээр эхний хоёрыг ажиллуулсан.
 Дахин ажиллуулахад аюулгүй.

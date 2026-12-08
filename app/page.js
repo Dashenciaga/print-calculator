@@ -1,6 +1,8 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase'
+import { authError } from '@/lib/authErrors'
+import { trackRegistration } from '@/components/MetaPixel'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { PRO_PRICE, PRO_MONTHS } from '@/lib/billing'
@@ -136,11 +138,11 @@ export default function Home() {
     const supabase = createClient()
     if (isSignUp) {
       const { error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: window.location.origin } })
-      if (error) setError(error.message)
-      else setError('И-мэйлээ шалгаад баталгаажуулаарай!')
+      if (error) setError(authError(error))
+      else { trackRegistration(); setError('И-мэйлээ шалгаад баталгаажуулаарай!') }
     } else {
       const { data, error } = await supabase.auth.signInWithPassword({ email, password })
-      if (error) setError(error.message)
+      if (error) setError(authError(error))
       else if (data.user?.email === process.env.NEXT_PUBLIC_ADMIN_EMAIL) router.push('/admin')
       else router.push('/dashboard')
     }
@@ -596,7 +598,7 @@ export default function Home() {
           </div>
           <span className="footer-logo-name">PrintCalc Pro</span>
         </div>
-        <div className="footer-copy">© 2025 PrintCalc Pro. Бүх эрх хуулиар хамгаалагдсан.</div>
+        <div className="footer-copy">© {new Date().getFullYear()} PrintCalc Pro. Бүх эрх хуулиар хамгаалагдсан.</div>
       </footer>
 
       {/* LOGIN/REGISTER SHEET */}

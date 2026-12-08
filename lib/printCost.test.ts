@@ -60,25 +60,51 @@ describe('calculateJob — Excel-тэй тулгах', () => {
     expect(b.total).toBeGreaterThan(a.total)
   })
 
-  it('Хоёр талтай: хэвлэх хуудас ×2, хадаас ×1, төмөр 8', () => {
+  it('Хоёр талтай: нүүр, ар нэг хуудасны 2 талд — хуудас ×1, төмөр 8', () => {
     const r = calculateJob({ ...excelPoster, twoSided: true })
     expect(r.faces).toBe(2)
-    expect(r.totalSheets).toBe(100 * 2 / 1 + 100)
+    expect(r.totalSheets).toBe(100 + 100)
     expect(r.plates).toBe(8)
   })
 
-  it('Олон нүүртэй (16 нүүр) → 4 бүлэг, 32 төмөр', () => {
-    const r = calculateJob({ ...excelPoster, multiPage: true, twoSided: true, faces: 16, perSheet: 8 })
+  it('100 ш 2 талт нэрийн хуудас, B3-д 36 → 2.8 хуудас (хэрэглэгч баталсан)', () => {
+    const r = calculateJob({ ...excelPoster, twoSided: true, perSheet: 36, sheetsPerA0: 5, waste: 0 })
+    expect(r.printSheets).toBeCloseTo(100 / 36, 9) // 2.78
+    expect(r.plates).toBe(8)
+    expect(r.plateGroups).toBe(1)
+  })
+
+  it('A3-д A4 сэтгүүл 16 нүүр (нэг талд 2) → 4 бүлэг, 32 төмөр, хувь бүрт 4 хуудас', () => {
+    const r = calculateJob({ ...excelPoster, multiPage: true, twoSided: true, faces: 16, perSheet: 2 })
     expect(r.plateGroups).toBe(4)
     expect(r.plates).toBe(32)
+    expect(r.totalSheets).toBe(100 * 16 / 4 + 100)
+  })
+
+  it('A3-д A5 сэтгүүл 16 нүүр (нэг талд 4) → 2 бүлэг, 16 төмөр', () => {
+    const r = calculateJob({ ...excelPoster, multiPage: true, twoSided: true, faces: 16, perSheet: 4 })
+    expect(r.plateGroups).toBe(2)
+    expect(r.plates).toBe(16)
     expect(r.totalSheets).toBe(100 * 16 / 8 + 100)
   })
 
-  it('Дижитал: төмөргүй, даралт = M × J × тариф', () => {
+  it('Бифолд (4 нүүр A5, B3-ийн нэг талд 4) → брошур бүрт 0.5 хуудас, 8 төмөр', () => {
+    const r = calculateJob({ ...excelPoster, multiPage: true, twoSided: true, faces: 4, perSheet: 4, waste: 0 })
+    expect(r.printSheets).toBe(50)
+    expect(r.plates).toBe(8)
+  })
+
+  it('Дижитал: төмөргүй, даралт = хэвлэх хуудас × тариф', () => {
     const r = calculateJob({ ...excelPoster, digital: true, digitalPrice: 1500, perSheet: 4, waste: 0 })
     expect(r.plates).toBe(0)
     expect(r.totalSheets).toBe(25)
     expect(r.pressCost).toBe(25 * 1500)
+  })
+
+  it('Дижитал 2 талт: цаас хоёр дахин бага, хэвлэлт тал бүрээр', () => {
+    const r = calculateJob({ ...excelPoster, digital: true, twoSided: true, digitalPrice: 1500, perSheet: 4, waste: 10 })
+    expect(r.totalSheets).toBe(25 + 10)
+    expect(r.pressCost).toBe((25 * 2 + 10) * 1500)
   })
 
   it('Нугалаа захиалгын тоогоор бодогдоно, гараар оруулбал түүнийг авна', () => {

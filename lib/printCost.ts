@@ -6,6 +6,11 @@
 //   N = M × 4 (эсвэл 8)   төмөр (плита)
 //   Z = L + P + Q + R…Y   нийт өртөг
 //   Үнэ = Z × (1 + ашиг), нэгж үнэ = Үнэ / E
+//
+// H — нэг ХУУДАСТ (хоёр талыг нь тоолоод) багтах нүүр.
+// Апп-ын байршуулалт (perSheet) НЭГ талын тоо тул хоёр талт хэвлэлд H = perSheet × 2.
+// Жишээ: 100 ш 2 талт нэрийн хуудас, B3-ийн нэг талд 36 → 100 × 2 / 72 = 2.8 хуудас
+// (нүүр, ар талыг нэг хуудасны хоёр талд хэвлэнэ — Excel-тэй тулгасан, 2026-12-08).
 
 import { calculatePaperCost } from './paperCalculator'
 
@@ -90,7 +95,9 @@ export function calculateJob(input: JobInput): JobResult {
   if (!(sheetsPerA0 > 0)) throw new Error('Нэг А0-оос гарах хуудасны тоо 0-ээс их байх ёстой')
 
   // G — нүүр: олон нүүртэйд нүүрийн тоо, бусдад 1 эсвэл 2 тал
-  const faces = multiPage ? Math.max(1, input.faces) : (twoSided ? 2 : 1)
+  const faces = multiPage ? Math.max(1, Math.round(input.faces)) : (twoSided ? 2 : 1)
+  const sheetSides = twoSided ? 2 : 1
+  const facesPerSheet = perSheet * sheetSides // H
 
   // J, K, L — Excel-тэй яг адил томьёо (тестлэгдсэн)
   const paper = calculatePaperCost({
@@ -98,20 +105,21 @@ export function calculateJob(input: JobInput): JobResult {
     quantity:  qty,
     spoilage:  waste,
     sides:     faces,
-    perA3:     perSheet,
+    perA3:     facesPerSheet,
     perA0:     sheetsPerA0,
   })
   const totalSheets = paper.printSheets
   const printSheets = totalSheets - waste
 
-  // M, N, P — төмөр: CMYK нэг талд 4, хоёр талд 8
-  const plateGroups = multiPage ? Math.ceil(faces / 4) : 1
-  const plates      = digital ? 0 : plateGroups * (twoSided ? 8 : 4)
+  // M, N, P — төмөр: CMYK нэг талд 4, хоёр талд 8, хэвлэх хуудасны хэлбэр (бүлэг) бүрт.
+  // Сэтгүүлд нэг хувь хэдэн өөр хуудаснаас бүрдэхийг тоолно: A3-д A4 сэтгүүл 16 нүүр → 4 бүлэг.
+  const plateGroups = multiPage ? Math.max(1, Math.ceil(faces / facesPerSheet - EPS)) : 1
+  const plates      = digital ? 0 : plateGroups * 4 * sheetSides
   const plateCost   = plates * platePrice
 
-  // Q — даралт
+  // Q — даралт. Дижитал нь хэвлэсэн тал бүрээр (хадаасыг нэг удаа) тооцогдоно.
   const pressCost = digital
-    ? plateGroups * totalSheets * digitalPrice
+    ? (printSheets * sheetSides + waste) * digitalPrice
     : plateGroups * pressPrice
 
   // R…Y — боловсруулалт
