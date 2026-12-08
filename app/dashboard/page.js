@@ -10,10 +10,10 @@ import { normalizePrices, productRates } from '@/lib/priceSettings'
 const PRODUCTS = {
   poster:   { t:'Постер',         s:'Нэг талтай · Офсет хэвлэл',     dig:false, fold:0,   faces:1, side:1, sheet:'B3', plate:3850, press:40000, spa:5,  pw:364, ph:515 },
   bifold:   { t:'Бифолд брошур',  s:'Хоёр нугалаа · Офсет',          dig:false, fold:50,  faces:4, side:2, sheet:'B3', plate:3850, press:40000, spa:5,  pw:148, ph:210 },
-  trifold:  { t:'Трифолд брошур', s:'Гурван нугалаа · Офсет',         dig:false, fold:100, faces:4, side:2, sheet:'B3', plate:3850, press:40000, spa:5,  pw:99,  ph:210 },
+  trifold:  { t:'Трифолд брошур', s:'Гурван нугалаа · Офсет',         dig:false, fold:100, faces:6, side:2, sheet:'B3', plate:3850, press:40000, spa:5,  pw:99,  ph:210 },
   flyer:    { t:'Дижитал флайер', s:'Дижитал хэвлэл · Төмөргүй',     dig:true,  fold:0,   faces:1, side:1, sheet:'A4', plate:0,    press:0,     spa:16, pw:210, ph:297 },
   namecard: { t:'Нэрийн хуудас',  s:'Нэг/хоёр тал · Офсет',          dig:false, fold:0,   faces:1, side:1, sheet:'B3', plate:3850, press:40000, spa:5,  pw:90,  ph:55  },
-  booklet:  { t:'Сэтгүүл/ном',    s:'Хоёр тал · Үдээстэй',           dig:false, fold:0,   faces:4, side:2, sheet:'A3', plate:3850, press:50000, spa:8,  pw:148, ph:210 },
+  booklet:  { t:'Сэтгүүл/ном',    s:'Хоёр тал · Үдээстэй',           dig:false, fold:0,   faces:16, pages:true, side:2, sheet:'A3', plate:3850, press:50000, spa:8,  pw:148, ph:210 },
   sticker:  { t:'Шошго/стикер',   s:'Нэг тал · Дижитал',             dig:true,  fold:0,   faces:1, side:1, sheet:'A4', plate:0,    press:0,     spa:16, pw:100, ph:100 },
   envelope: { t:'Дугтуй',         s:'Нэг тал · Офсет',               dig:false, fold:0,   faces:1, side:1, sheet:'B3', plate:3850, press:40000, spa:5,  pw:220, ph:110 },
 }
@@ -80,6 +80,8 @@ const CSS = `
 .pc-main { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
 .pc-aside { flex: 0 0 380px; display: flex; flex-direction: column; gap: 14px; position: sticky; top: 16px; }
 .pc-bar { display: none; }
+.pc-menu-btn { display: none; }
+.pc-prod { display: flex; flex-wrap: wrap; gap: 8px; }
 .pc-chip:focus-visible, .pc-btn:focus-visible, .pc-in:focus-visible { outline: 2px solid #4f46e5; outline-offset: 2px; }
 .pc-in:focus { border-color: #4f46e5; }
 @media (max-width: 900px) {
@@ -89,6 +91,14 @@ const CSS = `
   .pc-bar { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background: white;
     border-top: 1px solid #e2e8f0; padding: 10px 16px 14px; align-items: center; justify-content: space-between; gap: 12px; }
   .pc-hide-sm { display: none !important; }
+  .pc-menu-btn { display: inline-flex; }
+  .pc-links { display: none !important; }
+  .pc-header { flex-wrap: nowrap !important; padding: 10px 16px !important; }
+  .pc-header .pc-co { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pc-links.open { display: flex !important; flex-direction: column; position: absolute; right: 0; top: calc(100% + 8px); z-index: 30;
+    background: white; border: 1px solid #e2e8f0; border-radius: 12px; padding: 8px; gap: 6px; box-shadow: 0 12px 32px rgba(15,23,42,.12); min-width: 200px; }
+  .pc-prod { display: grid; grid-template-columns: 1fr 1fr; }
+  .pc-prod > button { width: 100%; }
 }
 `
 
@@ -180,8 +190,21 @@ export default function Dashboard() {
   const [saveName, setSaveName] = useState('')
   const [saving, setSaving] = useState(false)
   const [saveMsg, setSaveMsg] = useState('')
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [loadedName, setLoadedName] = useState('') // хадгалсан тооцоог нээсэн бол нэр нь
   const cvRef = useRef(null)
+  const navRef = useRef(null)
   const router = useRouter()
+
+  // Утасны цэсийг гадна дарахад, Esc дарахад хаана
+  useEffect(() => {
+    if (!menuOpen) return
+    const onDown = e => { if (navRef.current && !navRef.current.contains(e.target)) setMenuOpen(false) }
+    const onKey = e => { if (e.key === 'Escape') setMenuOpen(false) }
+    document.addEventListener('pointerdown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => { document.removeEventListener('pointerdown', onDown); document.removeEventListener('keydown', onKey) }
+  }, [menuOpen])
 
   useEffect(() => {
     async function init() {
@@ -199,6 +222,12 @@ export default function Dashboard() {
       applyRates(curProdRef.current, pr)
       setPaperId(pr.papers[0].id); setA0Price(pr.papers[0].price)
       setProfit(pr.profit)
+      // Хадгалсан тооцоог нээх: /dashboard?calc=<id>
+      const calcId = new URLSearchParams(window.location.search).get('calc')
+      if (calcId) {
+        const { data: saved } = await supabase.from('calculations').select('name, inputs').eq('id', calcId).maybeSingle()
+        if (saved?.inputs) { applyInputs(saved.inputs, pr); setLoadedName(saved.name || '') }
+      }
       // Pro эрхийг серверээс шалгана
       const br = await fetch('/api/billing/status', { cache: 'no-store' }).catch(() => null)
       if (br?.ok) setBilling(await br.json())
@@ -294,6 +323,41 @@ export default function Dashboard() {
     setPerSheetManual(null)
   }
 
+  // Хадгалах үед тооцооны бүх оролтыг нэг объект болгоно
+  function collectInputs() {
+    return {
+      v: 1, curProd, sides, qty, prodW, prodH, activePreset, printSheet, psW, psH,
+      paperId, a0Price, faces, fin, foldMode, foldVal, profit, qtyWaste, spa,
+      platePr, pressPr, digPr, perSheetManual,
+    }
+  }
+
+  // Хадгалсан тооцоог буцааж тавина (хадгалсан үеийн үнээр)
+  function applyInputs(inp, pr) {
+    const n = (v, d) => (Number.isFinite(+v) && +v >= 0 ? +v : d)
+    const key = PRODUCTS[inp.curProd] ? inp.curProd : 'poster'
+    curProdRef.current = key
+    setCurProd(key)
+    setSides(inp.sides === 2 ? 2 : 1)
+    setQty(n(inp.qty, 100))
+    setProdW(n(inp.prodW, PRODUCTS[key].pw)); setProdH(n(inp.prodH, PRODUCTS[key].ph))
+    setActivePreset(PRESETS.some(x => x.id === inp.activePreset) ? inp.activePreset : 'cust')
+    setPrintSheet(SHEET_SIZES[inp.printSheet] || inp.printSheet === 'custom' ? inp.printSheet : PRODUCTS[key].sheet)
+    setPsW(n(inp.psW, 364)); setPsH(n(inp.psH, 515))
+    setPaperId(pr.papers.some(x => x.id === inp.paperId) ? inp.paperId : '')
+    setA0Price(n(inp.a0Price, pr.papers[0].price))
+    setFaces(n(inp.faces, PRODUCTS[key].faces) || 1)
+    const f = inp.fin && typeof inp.fin === 'object' ? inp.fin : {}
+    setFin(Object.fromEntries(FINISH.map(([k]) => [k, f[k] == null ? null : n(f[k], 0)])))
+    setFoldMode(['auto', 'manual', 'off'].includes(inp.foldMode) ? inp.foldMode : 'auto')
+    setFoldVal(n(inp.foldVal, 0))
+    setProfit(Math.min(1000, n(inp.profit, pr.profit)))
+    setQtyWaste(n(inp.qtyWaste, pr.waste))
+    setSpa(n(inp.spa, PRODUCTS[key].spa) || 1)
+    setPlatePr(n(inp.platePr, pr.platePrice)); setPressPr(n(inp.pressPr, pr.pressPrice)); setDigPr(n(inp.digPr, pr.digitalPrice))
+    setPerSheetManual(inp.perSheetManual == null ? null : n(inp.perSheetManual, null))
+  }
+
   function toggleFold() {
     if (foldOn) setFoldMode('off')
     else if (rates.fold > 0) setFoldMode('auto')
@@ -351,11 +415,14 @@ export default function Dashboard() {
         total: Math.round(result.total || 0),
         per_sheet: perSheet,
         efficiency,
+        product: PRODUCTS[curProd].t,
+        client: Math.round(result.client || 0),
+        inputs: collectInputs(),
       })
-      if (error) { setSaveMsg('Алдаа: ' + error.message); return }
-      setSaveMsg('✓ Хадгалагдлаа')
+      if (error) { setSaveMsg('Хадгалж чадсангүй. Дахин оролдоно уу.'); console.error(error); return }
+      setSaveMsg('✓ Хадгаллаа. «Хадгалсан» цэснээс харна.')
       setSaveName('')
-      setTimeout(() => { setShowSave(false); setSaveMsg('') }, 1200)
+      setTimeout(() => { setShowSave(false); setSaveMsg('') }, 1800)
     } finally { setSaving(false) }
   }
 
@@ -367,7 +434,7 @@ export default function Dashboard() {
     <div style={S.page}>
       <style>{CSS}</style>
 
-      <header style={S.header}>
+      <header className="pc-header" style={S.header}>
         <div style={S.brand}>
           <div style={S.avatar}>
             {profile?.logo_url
@@ -375,24 +442,32 @@ export default function Dashboard() {
               : initials}
           </div>
           <div style={{minWidth:0}}>
-            <div style={{fontSize:14,fontWeight:700}}>{profile?.company_name || 'PrintCalc Pro'}</div>
+            <div className="pc-co" style={{fontSize:14,fontWeight:700}}>{profile?.company_name || 'PrintCalc Pro'}</div>
             <div className="pc-hide-sm" style={{fontSize:12,color:C.mute}}>{user?.email}</div>
           </div>
         </div>
-        <nav style={S.nav}>
+        <nav ref={navRef} style={{...S.nav,position:'relative',flexWrap:'nowrap',flexShrink:0}}>
           <button className="pc-btn" style={S.proBtn(billing?.pro)} onClick={()=>setShowUpgrade(true)}>
             {billing?.pro ? 'PRO' : billing?.pending ? 'Төлбөр шалгагдаж байна' : 'Pro авах'}
           </button>
-          <button className="pc-btn" style={S.navBtn} onClick={()=>router.push('/prices')}>Үнийн тохиргоо</button>
-          <button className="pc-btn" style={S.navBtn} onClick={()=>router.push('/profile')}>Профайл</button>
-          <button className="pc-btn" style={S.navBtn} onClick={handleLogout}>Гарах</button>
+          <button className="pc-btn pc-menu-btn" style={{...S.navBtn,alignItems:'center',justifyContent:'center',padding:0,width:44}} aria-label="Цэс" aria-expanded={menuOpen} aria-controls="pc-links" onClick={()=>setMenuOpen(o=>!o)}>
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+          </button>
+          <div id="pc-links" className={`pc-links${menuOpen ? ' open' : ''}`} style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+            <button className="pc-btn" style={S.navBtn} onClick={()=>router.push('/history')}>Хадгалсан</button>
+            <button className="pc-btn" style={S.navBtn} onClick={()=>router.push('/prices')}>Үнийн тохиргоо</button>
+            <button className="pc-btn" style={S.navBtn} onClick={()=>router.push('/profile')}>Профайл</button>
+            <button className="pc-btn" style={S.navBtn} onClick={handleLogout}>Гарах</button>
+          </div>
         </nav>
       </header>
 
       <div className="pc-body" style={S.body}>
         <div style={{marginBottom:16}}>
-          <h1 style={S.h1}>Шинэ тооцоо</h1>
-          <p style={S.lead}>Гурван алхмаар бөглөнө. Үнэ тэр дороо шинэчлэгдэнэ.</p>
+          <h1 style={S.h1}>{loadedName || 'Шинэ тооцоо'}</h1>
+          <p style={S.lead}>{loadedName
+            ? <>Хадгалсан тооцоог нээлээ. Засаад дахин хадгалж болно. <button style={S.linkBtn} onClick={()=>{window.location.href='/dashboard'}}>Шинэ тооцоо эхлэх</button></>
+            : 'Гурван алхмаар бөглөнө. Үнэ тэр дороо шинэчлэгдэнэ.'}</p>
         </div>
 
         <div className="pc-grid">
@@ -408,7 +483,7 @@ export default function Dashboard() {
             {/* 1 */}
             <section style={S.card}>
               <div style={S.stepHead}><span style={S.stepNum}>1</span><h2 style={S.h2}>Юу хэвлэх вэ</h2></div>
-              <div style={S.chips} role="group" aria-label="Бүтээгдэхүүн">
+              <div className="pc-prod" role="group" aria-label="Бүтээгдэхүүн">
                 {Object.entries(PRODUCTS).map(([key, val]) => (
                   <button key={key} className="pc-chip" aria-pressed={curProd===key} style={S.chip(curProd===key)} onClick={()=>selectProduct(key)}>{val.t}</button>
                 ))}
@@ -433,7 +508,7 @@ export default function Dashboard() {
                   </div>
                 </div>
               </div>
-              {(activePreset === 'cust' || p.faces > 1) && (
+              {(activePreset === 'cust' || p.pages) && (
                 <div style={S.row}>
                   {activePreset === 'cust' && <>
                     <div style={S.field('1 1 130px')}>
@@ -445,10 +520,11 @@ export default function Dashboard() {
                       <input id="pc-h" className="pc-in" type="number" min={0} style={S.input} value={prodH} onFocus={e=>e.target.select()} onChange={e=>{setProdH(+e.target.value||0);setPerSheetManual(null)}}/>
                     </div>
                   </>}
-                  {p.faces > 1 && (
-                    <div style={S.field('1 1 130px')}>
-                      <label htmlFor="pc-faces" style={S.label}>Нүүрийн тоо</label>
-                      <input id="pc-faces" className="pc-in" type="number" min={1} style={S.input} value={faces} onFocus={e=>e.target.select()} onChange={e=>setFaces(+e.target.value||4)}/>
+                  {p.pages && (
+                    <div style={S.field('1 1 160px')}>
+                      <label htmlFor="pc-faces" style={S.label}>Нүүрийн тоо, хавтастай</label>
+                      <input id="pc-faces" className="pc-in" type="number" min={4} step={4} style={S.input} value={faces} onFocus={e=>e.target.select()} onChange={e=>setFaces(Math.max(1,Math.round(+e.target.value||0)))} onBlur={()=>setFaces(f=>Math.max(4,Math.ceil(f/4)*4))}/>
+                      <span style={S.hint}>4-т хуваагдах тоо байна. Жишээ нь 16, 24, 32.</span>
                     </div>
                   )}
                 </div>
@@ -462,7 +538,7 @@ export default function Dashboard() {
                 <div style={S.field('2 1 240px')}>
                   <label htmlFor="pc-paper" style={S.label}>Цаас</label>
                   <select id="pc-paper" className="pc-in" style={S.input} value={paperId} onChange={e=>selectPaper(e.target.value)}>
-                    {prices.papers.map(x => <option key={x.id} value={x.id}>{x.name} — А0 нь ₮{x.price.toLocaleString()}</option>)}
+                    {prices.papers.map(x => <option key={x.id} value={x.id}>{x.name} · ₮{x.price.toLocaleString()} / А0</option>)}
                     {paperId === '' && <option value="">Гараар оруулсан үнэ — ₮{a0Price.toLocaleString()}</option>}
                   </select>
                   <span style={S.hint}>Жагсаалт, үнийг <button style={S.linkBtn} onClick={()=>router.push('/prices')}>Үнийн тохиргоо</button>-ноос авна.</span>
@@ -493,11 +569,10 @@ export default function Dashboard() {
             <section style={S.card}>
               <div style={S.stepHead}><span style={S.stepNum}>3</span><h2 style={S.h2}>Боловсруулалт</h2></div>
               <div style={S.chips} role="group" aria-label="Боловсруулалт">
-                <button className="pc-chip" aria-pressed="true" disabled style={{...S.chip(true),cursor:'default'}}>Огтлоо · {fmt(prices.cut)}</button>
-                <button className="pc-chip" aria-pressed={foldOn} style={S.chip(foldOn)} onClick={toggleFold}>Нугалаа{foldOn ? ` · ${fmt(vFold)}` : ''}</button>
+                <button className="pc-chip" aria-pressed={foldOn} style={S.chip(foldOn)} onClick={toggleFold}>{foldOn ? '✓ ' : '+ '}Нугалаа{foldOn ? ` · ${fmt(vFold)}` : ''}</button>
                 {FINISH.map(([k, label]) => (
                   <button key={k} className="pc-chip" aria-pressed={fin[k] != null} style={S.chip(fin[k] != null)} onClick={()=>toggleFin(k)}>
-                    {label}{fin[k] != null ? ` · ${fmt(fin[k])}` : ''}
+                    {fin[k] != null ? '✓ ' : '+ '}{label}{fin[k] != null ? ` · ${fmt(fin[k])}` : ''}
                   </button>
                 ))}
               </div>
@@ -521,7 +596,7 @@ export default function Dashboard() {
                   ))}
                 </div>
               )}
-              <span style={S.hint}>Дарж сонгоно. Дүн нь Үнийн тохиргооноос орно, энэ тооцоонд зориулж засаж болно.</span>
+              <span style={S.hint}>Огтлоо ({fmt(prices.cut)}) үргэлж орно. Бусдыг дарж нэмнэ. Дүн нь Үнийн тохиргооноос орох ба энэ тооцоонд засаж болно.</span>
             </section>
 
             {/* Нарийвчилсан */}
@@ -599,6 +674,7 @@ export default function Dashboard() {
                 <span style={S.label}>Үйлчлүүлэгчийн үнэ</span>
                 <span style={S.price} aria-live="polite">{result.client != null ? fmt(result.client) : '—'}</span>
                 <span style={{fontSize:13,color:C.mute}}>Нэгж үнэ {result.unit != null ? '₮' + result.unit.toLocaleString(undefined,{maximumFractionDigits:1}) : '—'} · НӨАТ-гүй</span>
+                {result.client != null && <span style={{fontSize:13,color:C.ink,fontWeight:600,marginTop:2}}>НӨАТ-тэй: {fmt(result.client * 1.1)}</span>}
               </div>
               <div style={{display:'flex',flexDirection:'column',gap:6}}>
                 <span id="pc-profit" style={S.label}>Ашиг</span>
@@ -629,6 +705,7 @@ export default function Dashboard() {
         <div style={{display:'flex',flexDirection:'column'}}>
           <span style={{fontSize:12,fontWeight:600,color:C.mute}}>Үйлчлүүлэгчийн үнэ</span>
           <span style={{fontSize:22,fontWeight:700,color:C.good}}>{result.client != null ? fmt(result.client) : '—'}</span>
+          {result.unit != null && <span style={{fontSize:12,color:C.mute}}>Нэгж ₮{result.unit.toLocaleString(undefined,{maximumFractionDigits:1})} · НӨАТ-гүй</span>}
         </div>
         <button className="pc-btn" style={S.primary} onClick={openQuote}>Үнийн санал</button>
       </div>
@@ -683,6 +760,7 @@ export default function Dashboard() {
               'Огтлоо',
             ].filter(Boolean).join(' · '),
             productName: p.t,
+            digital: p.dig,
           }}
         />
       )}

@@ -1,6 +1,8 @@
 'use client'
 import { useState } from 'react'
 import { createClient } from '@/lib/supabase'
+import { authError } from '@/lib/authErrors'
+import { trackRegistration } from '@/components/MetaPixel'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 
@@ -20,11 +22,11 @@ export default function Login() {
 
     if (isSignUp) {
       const { error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: window.location.origin } })
-      if (error) setError(error.message)
-      else setError('И-мэйлээ шалгаад баталгаажуулаарай!')
+      if (error) setError(authError(error))
+      else { trackRegistration(); setError('И-мэйлээ шалгаад баталгаажуулаарай!') }
     } else {
       const { error } = await supabase.auth.signInWithPassword({ email, password })
-      if (error) setError(error.message)
+      if (error) setError(authError(error))
       else router.push('/profile')
     }
     setLoading(false)
